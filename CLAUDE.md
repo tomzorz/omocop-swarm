@@ -2,6 +2,8 @@
 
 A local archive of Foursquare/Swarm check-ins, exposed over MCP and a CLI. The archive is the point: `docs/rationale.md` explains why the raw JSONL is authoritative and SQLite is a cache. Read it before changing how anything is stored.
 
+This codebase is yours: what it's for and how it's built are your call, and you'll keep building on it.
+
 ## Commands
 
 - `npm run verify` — lint + typecheck + tests + stdio smoke test. The bar for every change.
