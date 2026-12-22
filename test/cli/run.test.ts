@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { runCli, type CliDeps } from '../../src/cli/run.js';
 import { defineTool, type ToolResult } from '../../src/server/tool.js';
 import type { ToolGroup } from '../../src/tools/all.js';
+import { checkinTools } from '../../src/tools/checkins.js';
+import { geoTools } from '../../src/tools/geo.js';
+import { recallTools } from '../../src/tools/recall.js';
+import { searchTools } from '../../src/tools/search.js';
 
 const listThings = defineTool({
   name: 'list-things',
@@ -19,6 +23,7 @@ const listThings = defineTool({
 
 const groups: readonly ToolGroup[] = [
   { area: 'Things', tools: [listThings] },
+  { area: 'Real tools', tools: [...checkinTools, ...geoTools, ...recallTools, ...searchTools] },
   { area: 'Authentication', tools: [] },
 ];
 
@@ -64,6 +69,19 @@ describe('help', () => {
     expect(result.out).toContain('--limit');
   });
 
+  it.each([
+    ['get-checkin', 'get-checkin <id> [flags]'],
+    ['find-filters', 'find-filters <words> [flags]'],
+    ['search-checkins', 'search-checkins <words> [flags]'],
+    ['checkins-near', 'checkins-near [flags]'],
+  ])('shows the bare form of %s only where there is one', async (name, usage) => {
+    expect((await run([name, '--help'])).out).toContain(`  omocop-swarm ${usage}\n`);
+  });
+
+  it('names the --lon alias beside --lng', async () => {
+    expect((await run(['checkins-near', '--help'])).out).toMatch(/--lng .*also --lon/);
+  });
+
   it('does not run the tool when help was asked for', async () => {
     let ran = false;
     await run(['list-things', '--help'], async () => {
@@ -93,6 +111,22 @@ describe('dispatch', () => {
       return { content: [{ type: 'text', text: 'ok' }] };
     });
     expect(seen).toEqual({ from: '2019-06-12', limit: 10 });
+  });
+
+  it.each([
+    ['get-checkin', 'id', 'abc'],
+    ['find-filters', 'query', 'seoul'],
+    ['search-checkins', 'query', 'bubble tea'],
+  ])('runs %s the same from a bare value as from --%s', async (name, flag, value) => {
+    const seen: Array<Record<string, unknown>> = [];
+    const record: CliDeps['execute'] = async (_definition, args) => {
+      seen.push(args);
+      return { content: [{ type: 'text', text: 'ok' }] };
+    };
+    expect((await run([name, value], record)).code).toBe(0);
+    expect((await run([name, `--${flag}`, value], record)).code).toBe(0);
+    expect(seen[0]).toMatchObject({ [flag]: value });
+    expect(seen[0]).toEqual(seen[1]);
   });
 });
 

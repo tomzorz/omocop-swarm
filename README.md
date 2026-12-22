@@ -13,10 +13,10 @@ After that, everything is local:
 ```bash
 omocop-swarm last-visit --category "bubble tea"        # when did I last go to one of those
 omocop-swarm list-venues --city paris --sort recent     # what places did I visit in Paris
-omocop-swarm find-filters --query bubble                # what is this actually called in here
+omocop-swarm find-filters bubble                        # what is this actually called in here
 omocop-swarm list-checkins --from 2019-06-12            # where was I that day
 omocop-swarm list-checkins --from 2019-06-01 --to 2019-06-30 --city Berlin
-omocop-swarm search-checkins --query "langos"           # full-text, including your own shouts
+omocop-swarm search-checkins "langos"                   # full-text, including your own shouts
 omocop-swarm checkin-stats --country HU                 # totals, plus weekday and hour histograms
 omocop-swarm checkins-near --lat 47.4979 --lng 19.0602 --radius 800
 omocop-swarm query-archive --sql "SELECT ..."           # for whatever nobody thought of
@@ -91,6 +91,8 @@ omocop-swarm --help                          # every subcommand, grouped by area
 omocop-swarm last-visit --help               # one subcommand's flags
 omocop-swarm recent-checkins --limit 5 --format json
 ```
+
+A subcommand with exactly one required value also takes it without the flag: `get-checkin <id>` is `get-checkin --id <id>`, and `find-filters "bubble tea"` is `find-filters --query "bubble tea"`. It is one argument, so quote a value with spaces, and use the flag for a value that starts with a dash. `checkins-near` accepts `--lon` for `--lng`.
 
 Output is text by default, the same prose an MCP client sees. `--format json` prints the structured result the MCP tool returns, and `--json` is shorthand for it. Errors go to stderr in either format, and the exit code says what happened: 0 for success, 1 for a tool error, 2 for a usage mistake. A script should check the exit code rather than parse stdout. `omocop-swarm auth` starts the sign-in server; `authenticate` has no subcommand, because it only exists to hand an MCP model sign-in instructions. Validation, the token requirement and error handling run through the same code path as the MCP server, so the CLI is a second door into the same house. Unlike the MCP server, it runs in your shell, so it also reads `.env` from the working directory (a real environment variable wins).
 

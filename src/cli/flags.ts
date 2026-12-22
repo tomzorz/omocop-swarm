@@ -95,6 +95,26 @@ export function flagSpecs(shape: ZodRawShape): readonly FlagSpec[] {
   });
 }
 
+/**
+ * Other spellings of a flag, alias to flag. An alias applies only to a tool that
+ * declares the flag, and never shadows a flag the tool declares itself.
+ */
+const FLAG_ALIASES: ReadonlyMap<string, string> = new Map([['lon', 'lng']]);
+
+export const aliasesOf = (flag: string): readonly string[] =>
+  [...FLAG_ALIASES].filter(([, target]) => target === flag).map(([alias]) => alias);
+
+/**
+ * The flag whose value may also be given as one bare argument: the tool's only
+ * required flag, when it takes a single value. With two required flags the
+ * order would be a guess, so neither qualifies.
+ */
+export function bareSpec(specs: readonly FlagSpec[]): FlagSpec | undefined {
+  const [only, ...others] = specs.filter((spec) => spec.required);
+  if (only === undefined || others.length > 0) return undefined;
+  return only.kind === 'boolean' || only.kind === 'array' ? undefined : only;
+}
+
 export type ParsedFlags =
   | {
       readonly ok: true;
@@ -114,6 +134,10 @@ const isFormat = (value: string): value is OutputFormat =>
  * never consumes the next token, so `--full sync` cannot silently swallow a
  * word. A scalar flag given twice is an error rather than a silent
  * last-one-wins.
+ *
+ * One bare argument fills the flag `bareSpec` picks. A token with a single
+ * leading dash is never taken as that value: it is far likelier a mistyped flag,
+ * and searching for it would return an empty result that looks like an answer.
  */
 export function parseFlags(specs: readonly FlagSpec[], argv: readonly string[]): ParsedFlags {
   const byFlag = new Map(specs.map((spec) => [spec.flag, spec]));
@@ -121,12 +145,40 @@ export function parseFlags(specs: readonly FlagSpec[], argv: readonly string[]):
   const errors: string[] = [];
   let format: OutputFormat = 'text';
 
+  const bare = bareSpec(specs);
+  let bareTaken = false;
+
+  const store = (spec: FlagSpec, raw: string): void => {
+    const wantsNumber =
+      spec.kind === 'number' || (spec.kind === 'array' && spec.element === 'number');
+    const value: string | number = wantsNumber ? Number(raw) : raw;
+
+    if (spec.kind === 'array') {
+      const existing = input[spec.field];
+      if (Array.isArray(existing)) existing.push(value);
+      else input[spec.field] = [value];
+    } else if (spec.field in input) {
+      errors.push(`--${spec.flag} was given more than once, and it takes a single value.`);
+    } else {
+      input[spec.field] = value;
+    }
+  };
+
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
     if (token === undefined) break;
 
     if (!token.startsWith('--')) {
-      errors.push(`Unexpected argument "${token}" — flags look like --name value.`);
+      if (bare === undefined || token.startsWith('-')) {
+        errors.push(`Unexpected argument "${token}" — flags look like --name value.`);
+      } else if (bareTaken) {
+        errors.push(
+          `Unexpected argument "${token}" — only one bare argument is taken; quote a value that has spaces.`,
+        );
+      } else {
+        bareTaken = true;
+        store(bare, token);
+      }
       continue;
     }
 
@@ -162,7 +214,7 @@ export function parseFlags(specs: readonly FlagSpec[], argv: readonly string[]):
       continue;
     }
 
-    const spec = byFlag.get(name);
+    const spec = byFlag.get(name) ?? byFlag.get(FLAG_ALIASES.get(name) ?? name);
     if (!spec) {
       errors.push(`Unknown flag --${name}.`);
       // Its value, if it looks like one, is skipped so it does not produce a
@@ -180,21 +232,7 @@ export function parseFlags(specs: readonly FlagSpec[], argv: readonly string[]):
     }
 
     const raw = takeValue();
-    if (raw === undefined) continue;
-
-    const wantsNumber =
-      spec.kind === 'number' || (spec.kind === 'array' && spec.element === 'number');
-    const value: string | number = wantsNumber ? Number(raw) : raw;
-
-    if (spec.kind === 'array') {
-      const existing = input[spec.field];
-      if (Array.isArray(existing)) existing.push(value);
-      else input[spec.field] = [value];
-    } else if (spec.field in input) {
-      errors.push(`--${name} was given more than once, and it takes a single value.`);
-    } else {
-      input[spec.field] = value;
-    }
+    if (raw !== undefined) store(spec, raw);
   }
 
   if (errors.length > 0) return { ok: false, errors };

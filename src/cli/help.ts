@@ -3,7 +3,7 @@
  */
 import type { AnyToolDefinition } from '../server/registry.js';
 import type { ToolGroup } from '../tools/all.js';
-import { flagSpecs, OUTPUT_FORMATS, type FlagSpec } from './flags.js';
+import { aliasesOf, bareSpec, flagSpecs, OUTPUT_FORMATS, type FlagSpec } from './flags.js';
 
 export const BIN = 'omocop-swarm';
 
@@ -58,20 +58,25 @@ export function globalHelp(groups: readonly ToolGroup[]): string {
   return `${lines.join('\n')}\n`;
 }
 
+/** What the usage line calls a bare value: a query is words, the rest go by their flag. */
+const barePlaceholder = (spec: FlagSpec): string =>
+  `<${spec.flag === 'query' ? 'words' : spec.flag}>`;
+
 export function toolHelp(tool: AnyToolDefinition): string {
   const specs = flagSpecs(tool.input);
+  const bare = bareSpec(specs);
   const lines: string[] = [
     `${BIN} ${tool.name} — ${firstSentence(tool.description)}`,
     '',
     tool.description,
     '',
     'Usage:',
-    `  ${BIN} ${tool.name}${specs.length ? ' [flags]' : ''}`,
+    `  ${BIN} ${tool.name}${bare ? ` ${barePlaceholder(bare)}` : ''}${specs.length ? ' [flags]' : ''}`,
   ];
 
   if (specs.length) {
     lines.push('', 'Flags:');
-    for (const spec of specs) lines.push(flagLine(spec));
+    for (const spec of specs) lines.push(flagLine(spec, spec === bare));
   }
 
   lines.push('', 'Global flags:', FORMAT_LINE);
@@ -94,7 +99,7 @@ export function authHelp(): string {
   );
 }
 
-function flagLine(spec: FlagSpec): string {
+function flagLine(spec: FlagSpec, isBare: boolean): string {
   const value =
     spec.kind === 'boolean'
       ? ''
@@ -103,7 +108,8 @@ function flagLine(spec: FlagSpec): string {
         : ` <${spec.kind === 'array' ? spec.element : spec.kind}>`;
 
   const marks: string[] = [];
-  if (spec.required) marks.push('required');
+  if (spec.required) marks.push(isBare ? 'required, here or as the bare argument' : 'required');
+  for (const alias of aliasesOf(spec.flag)) marks.push(`also --${alias}`);
   if (spec.kind === 'array') marks.push('repeatable');
   if (spec.kind === 'boolean') marks.push('bare means true; =false means false');
   const suffix = marks.length ? ` (${marks.join('; ')})` : '';

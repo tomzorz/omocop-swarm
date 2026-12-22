@@ -90,10 +90,48 @@ describe('parseFlags', () => {
     }
   });
 
-  it('rejects a bare argument', () => {
-    const parsed = parse('2019-06-12');
+  it('takes the only required value as a bare argument, before or after flags', () => {
+    expect(parse('abc', '--limit', '5')).toMatchObject({ input: { id: 'abc', limit: 5 } });
+    expect(parse('--with-photos', 'abc')).toMatchObject({ input: { withPhotos: true, id: 'abc' } });
+  });
+
+  it('rejects the value given both bare and by its flag', () => {
+    const parsed = parse('abc', '--id', 'def');
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.errors).toEqual([expect.stringMatching(/--id was given more/)]);
+  });
+
+  it('rejects a second bare argument and says to quote', () => {
+    const parsed = parse('bubble', 'tea');
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.errors).toEqual([expect.stringMatching(/"tea".*quote/)]);
+  });
+
+  it('does not take a single-dash token for the bare value', () => {
+    const parsed = parse('-n');
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.errors[0]).toMatch(/Unexpected argument "-n"/);
+  });
+
+  it.each([
+    ['nothing is required', { from: z.string().optional() }],
+    ['two flags are required', { lat: z.number(), lng: z.number() }],
+    ['the required flag is repeatable', { tags: z.array(z.string()) }],
+  ])('rejects a bare argument when %s', (_when, other) => {
+    const parsed = parseFlags(flagSpecs(other), ['1']);
     expect(parsed.ok).toBe(false);
     if (!parsed.ok) expect(parsed.errors[0]).toMatch(/Unexpected argument/);
+  });
+
+  it('takes --lon for --lng, only where --lng exists', () => {
+    const near = flagSpecs({ lat: z.number(), lng: z.number() });
+    expect(parseFlags(near, ['--lat', '1', '--lon', '-2'])).toMatchObject({
+      input: { lat: 1, lng: -2 },
+    });
+    expect(parseFlags(near, ['--lng', '1', '--lon', '2']).ok).toBe(false);
+    const parsed = parse('--lon', '2');
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) expect(parsed.errors[0]).toMatch(/Unknown flag --lon/);
   });
 
   it('rejects a flag with no value at the end of the line', () => {
